@@ -1,59 +1,49 @@
 # 🛡️ Detecção de Fraudes em Cartões de Crédito com Machine Learning Explicável (XAI)
 
-## 🎯 Sobre o Projeto
-Este projeto apresenta um pipeline completo de **Ciência de Dados** voltado para a detecção de fraudes em transações de cartões de crédito. Além da construção de modelos preditivos, o foco principal é resolver o desafio real de **classes altamente desbalanceadas** e garantir **transparência e explicabilidade** nas decisões do algoritmo utilizando **SHAP** (*SHapley Additive exPlanations*).
-
----
+Pipeline completo de detecção de fraudes em transações de cartão de crédito usando `creditcard.csv` (carregado via URL pública, sem subir o dataset no GitHub), com foco em **classes desbalanceadas**, **métricas orientadas a negócio** e **explicabilidade (SHAP)**.
 
 ## 1. O Problema do Desbalanceamento e a Métrica Ideal
-Em bases reais de detecção de fraudes bancárias, apenas cerca de **0,17%** das transações representam fraudes reais.
+Em bases bancárias reais, cerca de **0,17%** das transações são fraudes. Um modelo ingênuo que prevê "não é fraude" para tudo atinge ~99,83% de acurácia e não detecta golpes. Por isso, o foco da avaliação é:
+- **Recall (Sensibilidade):** fração de fraudes reais capturadas.
+- **Precisão:** fração dos alertas de fraude que realmente são fraudes.
+- **F1-Score:** equilíbrio entre Recall e Precisão na classe minoritária.
+- **PR-AUC:** resumo robusto da curva Precisão-Recall em cenários desbalanceados.
 
-* **O problema da acurácia:** Um modelo ingênuo que preveja "não é fraude" para absolutamente todas as transações atinge **99,83% de acurácia**, mas falha em detectar 100% dos golpes, sendo completamente inútil para a instituição financeira.
-* **Métricas foco:**
-  * **Recall (Sensibilidade):** Mede a capacidade de encontrar todas as fraudes reais (essencial para evitar prejuízos).
-  * **Precisão:** Mede quantos dos alertas gerados eram de fato fraudes (essencial para evitar bloqueios indevidos de clientes legítimos).
-  * **PR-AUC (*Area Under the Precision-Recall Curve*):** Métrica robusta para avaliar modelos em cenários altamente desbalanceados.
-
----
-
-## 2. Preparação dos Dados e Engenharia de Atributos
-* **Transformação Logarítmica:** Aplicação de `np.log1p` na coluna `Amount` para suavizar a cauda longa de valores monetários discrepantes.
-* **Padronização:** Utilização do `StandardScaler` nas colunas de tempo (`Time`) e valor transformado (`Log_Amount`).
-* **Estratificação:** A divisão entre treino (80%) e teste (20%) utilizou `stratify=y` para assegurar que a proporção exata de fraudes fosse mantida em ambos os subconjuntos.
-* **Balanceamento no Treino:** Uso de `class_weight='balanced'` (Regressão Logística e Random Forest) e `scale_pos_weight` (XGBoost) para penalizar erros na classe minoritária.
-
----
+## 2. Preparação dos Dados
+- Transformação logarítmica (`np.log1p`) em `Amount` para reduzir o efeito de valores extremos.
+- Padronização (`StandardScaler`) de `Time` e `Log_Amount` **dentro de `ColumnTransformer` + `Pipeline`**, evitando vazamento de dados no treino/teste.
+- Divisão estratificada (`stratify=y`, 80/20).
 
 ## 3. Comparação de Modelos (Classe Minoritária - Fraude)
+Modelo	Recall (0.50)	Precisão (0.50)	F1-Score (0.50)	PR-AUC	ROC-AUC
+0	Regressão Logística	0.9184	0.0602	0.1129	0.7113	0.9712
+1	Random Forest	0.7551	0.9487	0.8409	0.8650	0.9530
+2	XGBoost	0.8367	0.8817	0.8586	0.8800	0.9682
+*(Resultado `fraud_detection.ipynb` com as saídas salvas.)*
 
-| Modelo | Recall | Precisão | F1-Score | PR-AUC |
-| :--- | :---: | :---: | :---: | :---: |
-| **Regressão Logística** | `--` | `--` | `--` | `--` |
-| **Random Forest** | `--` | `--` | `--` | `--` |
-| **XGBoost** | `--` | `--` | `--` | `--` |
+## 4. Limiar de Decisão, GridSearchCV e SHAP
+- **Ajuste de Limiar:** comparação prática entre `0.50` e `0.30` para ampliar a captura de fraudes (*Recall*).
+- **Busca de Hiperparâmetros:** `GridSearchCV` com `StratifiedKFold` e `scoring="recall"` sobre o `Pipeline` de Regressão Logística.
+- **Explicabilidade:** `summary_plot` e `waterfall` via `SHAP` (`TreeExplainer`) no XGBoost sobre amostra de 1.000 registros de teste.
 
-*(Substitua os traços pelos valores exibidos no `classification_report` e no `PR-AUC` após executar o código)*
+## 5. O que Mudei em Relação ao que a Expert Fez
+- Encapsulei o pré-processamento (`ColumnTransformer` + `StandardScaler`) dentro de `Pipeline` para evitar vazamento de escala antes do split.
+- Adicionei comparação explícita de limiares (`0.50` vs `0.30`) e `GridSearchCV` otimizando `recall`.
+- Calculei SHAP sobre os atributos já transformados pelo `Pipeline` do XGBoost, com guarda para caso não haja fraude nos primeiros 1.000 registros da amostra.
 
----
+## Estrutura do Projeto
+```text
+cinthia-marcelino/
+└── meus-desafios-criativos-dio/
+    └── fraud-detection-explainable-ml/
+        ├── README.md
+        ├── requirements.txt
+        └── fraud_detection.ipynb
+```
 
-## 4. Limiar de Decisão e Explicabilidade (SHAP)
-* **Ajuste de Limiar (*Threshold Tuning*):** Modificar o limiar de classificação de `0.50` para patamares inferiores (ex: `0.30`) permite flexibilizar o modelo para capturar mais fraudes, aumentando o *Recall* conforme o apetite de risco do negócio.
-* **Explicabilidade com SHAP:** O uso da biblioteca `SHAP` (`TreeExplainer`) revelou que variáveis específicas geradas por PCA (como `V14`, `V12` e `V10`) exercem o peso mais crítico na tomada de decisão do algoritmo **XGBoost**.
-  * `summary_plot`: Visão global da importância e direção de impacto das variáveis.
-  * `waterfall`: Auditoria individual de uma transação fraudulenta específica.
-
----
-
-## 🛠️ Stack Tecnológico
-* **Linguagem:** Python
-* **Manipulação de Dados:** Pandas, NumPy
-* **Visualização:** Matplotlib, Seaborn
-* **Machine Learning:** Scikit-Learn, XGBoost
-* **Explicabilidade (XAI):** SHAP
-
----
-
-## 🚀 Como Executar
-1. Instale as dependências:
-   ```bash
-   pip install -r requirements.txt
+## Como Executar
+```bash
+pip install -r requirements.txt
+jupyter notebook fraud_detection.ipynb
+```
+Execute todas as células do início ao fim e salve o notebook **com os outputs** (tabelas, curva ROC, curva Precisão-Recall e gráficos SHAP).
